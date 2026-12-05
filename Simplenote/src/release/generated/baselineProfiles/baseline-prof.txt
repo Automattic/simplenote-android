@@ -4988,7 +4988,6 @@ HSPLcom/automattic/simplenote/Simplenote;-><init>()V
 HSPLcom/automattic/simplenote/Simplenote;->analyticsIsEnabled()Z
 HSPLcom/automattic/simplenote/Simplenote;->getAccountInfo()Ljava/lang/String;
 HSPLcom/automattic/simplenote/Simplenote;->getDeviceInfo()Ljava/lang/String;
-HSPLcom/automattic/simplenote/Simplenote;->getSimperium()Lcom/simperium/Simperium;
 HSPLcom/automattic/simplenote/Simplenote;->onCreate()V
 Lcom/automattic/simplenote/Simplenote$1;
 HSPLcom/automattic/simplenote/Simplenote$1;-><init>(Lcom/automattic/simplenote/Simplenote;)V

@@ -15,6 +15,8 @@ import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import dagger.hilt.android.EntryPointAccessors
+import com.automattic.simplenote.di.AppEntryPoint
 import com.automattic.simplenote.models.Note
 import com.automattic.simplenote.widgets.SimplenoteEditText
 import org.junit.After
@@ -66,7 +68,8 @@ class NoteEditorKeyboardDismissalTest {
         assumeTrue("Needs the production Simplenote application (ScreenshotAppRunner)", app is Simplenote)
         device.setOrientationNatural()
 
-        val note = (app as Simplenote).notesBucket.newObject("keyboard-dismissal-" + System.nanoTime())
+        val notesBucket = EntryPointAccessors.fromApplication(app, AppEntryPoint::class.java).notesBucket()
+        val note = notesBucket.newObject("keyboard-dismissal-" + System.nanoTime())
         note.content = "Keyboard dismissal\nSecond line of the note"
         note.save()
         this.note = note

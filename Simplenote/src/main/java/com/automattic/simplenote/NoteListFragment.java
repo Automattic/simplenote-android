@@ -69,6 +69,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+import javax.inject.Inject;
+
 import dagger.hilt.android.AndroidEntryPoint;
 
 /**
@@ -82,6 +84,7 @@ import dagger.hilt.android.AndroidEntryPoint;
  */
 @AndroidEntryPoint
 public class NoteListFragment extends Fragment implements ActionMode.Callback, NoteListAdapter.Listener {
+    @Inject protected Bucket<Note> mNotesBucket;
     private static final String STATE_ACTIVATED_NOTE_ID = "activated_note_id";
     public static final String ACTION_NEW_NOTE = "com.automattic.simplenote.NEW_NOTE";
 
@@ -856,9 +859,7 @@ public class NoteListFragment extends Fragment implements ActionMode.Callback, N
             notesActivity.muteNoteChanges();
         }
 
-        Simplenote simplenote = (Simplenote) requireActivity().getApplication();
-        Bucket<Note> notesBucket = simplenote.getNotesBucket();
-        final Note note = notesBucket.newObject();
+        final Note note = mNotesBucket.newObject();
         note.setContent(title);
         note.setCreationDate(Calendar.getInstance());
         note.setModificationDate(note.getCreationDate());
