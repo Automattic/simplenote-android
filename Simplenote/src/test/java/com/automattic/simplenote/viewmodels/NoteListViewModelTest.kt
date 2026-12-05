@@ -1,8 +1,12 @@
 package com.automattic.simplenote.viewmodels
 
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import com.automattic.simplenote.CoroutineTestRule
 import com.automattic.simplenote.models.Note
+import com.automattic.simplenote.models.NoteListItem
 import com.automattic.simplenote.models.Suggestion
 import com.automattic.simplenote.models.Tag
 import com.automattic.simplenote.models.TagItem
@@ -17,6 +21,7 @@ import com.automattic.simplenote.search.NoteFilter
 import com.automattic.simplenote.search.NoteSearchRequest
 import com.automattic.simplenote.search.SortOrder
 import com.simperium.client.Bucket
+import java.util.Calendar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,17 +29,20 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
+import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
-import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
 
 @ExperimentalCoroutinesApi
 class NoteListViewModelTest {
@@ -47,10 +55,25 @@ class NoteListViewModelTest {
     private val notesRepository = FakeNotesRepository()
     private val preferencesRepository = FakePreferencesRepository()
     private val tagsRepository = FakeTagsRepository()
+    private val viewModelStore = ViewModelStore()
 
-    // Lazy so the construction-time preferencesChanged() collection launches after the rule has
-    // installed the test Main dispatcher; a field initializer would run before it.
-    private val viewModel by lazy { NoteListViewModel(notesRepository, preferencesRepository, tagsRepository) }
+    private val viewModel by lazy {
+        val factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = NoteListViewModel(
+                notesRepository,
+                preferencesRepository,
+                tagsRepository,
+                coroutinesTestRule.testDispatcher,
+            ) as T
+        }
+        ViewModelProvider(viewModelStore, factory)[NoteListViewModel::class.java]
+    }
+
+    @After
+    fun tearDown() {
+        viewModelStore.clear()
+    }
 
     private fun advanceUntilIdle() = coroutinesTestRule.testDispatcher.scheduler.advanceUntilIdle()
 
@@ -86,23 +109,102 @@ class NoteListViewModelTest {
     }
 
     @Test
-    fun notesResultIsDeliveredWithTheNavFlagAndAOneShotSideEffectLatch() {
-        val cursor = mock<Bucket.ObjectCursor<Note>>()
-        val result = NoteQueryResult.Notes(cursor, null)
-        notesRepository.results.add(result)
+    fun notesResultIsMappedClosedAndDeliveredWithNavFlagAndOneShotLatch() {
+        val created = Calendar.getInstance().apply { timeInMillis = 1_700_000_000_000L }
+        val modified = Calendar.getInstance().apply { timeInMillis = 1_700_000_500_000L }
+        val note = mockNote(
+            key = "note-1",
+            creationDate = created,
+            modificationDate = modified,
+            isPinned = true,
+            publishedUrl = "http://simp.ly/p/abc",
+            hasCollaborators = true,
+            isDeleted = false,
+            isMarkdownEnabled = true,
+            isPreviewEnabled = true,
+        )
+        val cursor = cursorWithRows(
+            listOf(
+                CursorRow(
+                    key = "note-1",
+                    note = note,
+                    title = "Shopping list",
+                    contentPreview = "Milk and eggs",
+                )
+            ),
+            includeSearchColumns = false,
+        )
+        notesRepository.results.add(NoteQueryResult.Notes(cursor, null))
 
         viewModel.refreshList(NoteFilter.AllNotes, true)
         advanceUntilIdle()
 
         val update = requireNotNull(viewModel.noteList.value)
-        assertSame(result, update.result)
+        assertEquals(
+            listOf(
+                NoteListItem(
+                    simperiumKey = "note-1",
+                    title = "Shopping list",
+                    contentPreview = "Milk and eggs",
+                    matchedTitle = null,
+                    matchedContent = null,
+                    matchOffsets = null,
+                    hasMatchColumns = false,
+                    creationDateMillis = 1_700_000_000_000L,
+                    modificationDateMillis = 1_700_000_500_000L,
+                    isPinned = true,
+                    isPublished = true,
+                    hasCollaborators = true,
+                    isDeleted = false,
+                    isMarkdownEnabled = true,
+                    isPreviewEnabled = true,
+                )
+            ),
+            update.items
+        )
+        assertNull(update.searchSnapshot)
         assertTrue(update.isFromNavSelect)
         assertTrue(update.consumeSideEffects())
         assertFalse("Side effects must run once per refresh delivery", update.consumeSideEffects())
+        verify(cursor).close()
     }
 
     @Test
-    fun invalidQueryIsDeliveredForTheEmptyStateContract() {
+    fun searchCursorRowsPreserveMatchColumnsAndCloseCursor() {
+        val note = mockNote(key = "match-1", isPinned = false)
+        val cursor = cursorWithRows(
+            listOf(
+                CursorRow(
+                    key = "match-1",
+                    note = note,
+                    title = "Project plan",
+                    contentPreview = "Ship the recycler migration",
+                    matchedTitle = "Project <match>plan</match>",
+                    matchedContent = "Ship the <match>recycler</match> migration",
+                    matchOffsets = "0 0 8 4 1 0 9 8",
+                )
+            ),
+            includeSearchColumns = true,
+        )
+        notesRepository.results.add(NoteQueryResult.Notes(cursor, "plan recycler"))
+
+        viewModel.searchNotes("plan recycler", isSubmit = true)
+        advanceUntilIdle()
+
+        val update = requireNotNull(viewModel.noteList.value)
+        assertEquals("plan recycler", update.searchSnapshot)
+        assertEquals(1, update.items.size)
+        val item = update.items.single()
+        assertEquals("match-1", item.simperiumKey)
+        assertTrue(item.hasMatchColumns)
+        assertEquals("Project <match>plan</match>", item.matchedTitle)
+        assertEquals("Ship the <match>recycler</match> migration", item.matchedContent)
+        assertEquals("0 0 8 4 1 0 9 8", item.matchOffsets)
+        verify(cursor).close()
+    }
+
+    @Test
+    fun invalidQueryIsDeliveredAsEmptyListWithNullSearchSnapshot() {
         notesRepository.results.add(NoteQueryResult.InvalidQuery)
         viewModel.searchNotes("t/", isSubmit = false)
 
@@ -110,39 +212,43 @@ class NoteListViewModelTest {
         advanceUntilIdle()
 
         val update = requireNotNull(viewModel.noteList.value)
-        assertSame(NoteQueryResult.InvalidQuery, update.result)
+        assertEquals(emptyList<NoteListItem>(), update.items)
+        assertNull(update.searchSnapshot)
         assertFalse(update.isFromNavSelect)
     }
 
     @Test
-    fun replacingAnUnconsumedDeliveryClosesItsCursor() {
-        val firstCursor = mock<Bucket.ObjectCursor<Note>>()
+    fun consecutiveRefreshesCloseEveryCursorImmediately() {
+        val firstCursor = emptyCursor()
         notesRepository.results.add(NoteQueryResult.Notes(firstCursor, null))
         viewModel.refreshList(NoteFilter.AllNotes, false)
         advanceUntilIdle()
 
-        val secondCursor = mock<Bucket.ObjectCursor<Note>>()
+        val secondCursor = emptyCursor()
         notesRepository.results.add(NoteQueryResult.Notes(secondCursor, null))
         viewModel.refreshList(NoteFilter.AllNotes, false)
         advanceUntilIdle()
 
         verify(firstCursor).close()
-        verify(secondCursor, never()).close()
+        verify(secondCursor).close()
     }
 
     @Test
-    fun replacingAConsumedDeliveryLeavesItsCursorToTheAdapter() {
-        val firstCursor = mock<Bucket.ObjectCursor<Note>>()
-        notesRepository.results.add(NoteQueryResult.Notes(firstCursor, null))
-        viewModel.refreshList(NoteFilter.AllNotes, false)
-        advanceUntilIdle()
-        requireNotNull(viewModel.noteList.value).consumeSideEffects()
+    fun cursorIsClosedEvenWhenReadingRowsThrows() = runTest(coroutinesTestRule.testDispatcher) {
+        val failingCursor = mock<Bucket.ObjectCursor<Note>>()
+        whenever(failingCursor.count).thenReturn(1)
+        whenever(failingCursor.getColumnIndex(any())).thenReturn(-1)
+        whenever(failingCursor.moveToNext()).thenReturn(true)
+        whenever(failingCursor.getObject()).thenThrow(IllegalStateException("corrupt row"))
 
-        notesRepository.results.add(NoteQueryResult.Notes(mock<Bucket.ObjectCursor<Note>>(), null))
-        viewModel.refreshList(NoteFilter.AllNotes, false)
-        advanceUntilIdle()
+        try {
+            viewModel.readCursorItems(failingCursor)
+            fail("Expected IllegalStateException")
+        } catch (_: IllegalStateException) {
+            // Expected from test cursor failure.
+        }
 
-        verify(firstCursor, never()).close()
+        verify(failingCursor).close()
     }
 
     @Test
@@ -153,45 +259,47 @@ class NoteListViewModelTest {
         runCurrent()
         assertNull("First refresh must still be suspended", viewModel.noteList.value)
 
-        val secondResult = NoteQueryResult.Notes(mock<Bucket.ObjectCursor<Note>>(), null)
-        notesRepository.results.add(secondResult)
+        val secondCursor = cursorWithRows(
+            listOf(CursorRow(key = "newer", note = mockNote("newer"), title = "Newer", contentPreview = "Body")),
+            includeSearchColumns = false,
+        )
+        notesRepository.results.add(NoteQueryResult.Notes(secondCursor, null))
         viewModel.refreshList(NoteFilter.Trash, false)
         advanceUntilIdle()
 
         assertEquals(1, notesRepository.cancelledSearches)
-        assertSame(secondResult, requireNotNull(viewModel.noteList.value).result)
+        assertEquals(listOf("newer"), requireNotNull(viewModel.noteList.value).items.map { it.simperiumKey })
+        verify(secondCursor).close()
 
-        // A late completion of the dead first search must change nothing.
         gate.complete(NoteQueryResult.InvalidQuery)
         advanceUntilIdle()
-        assertSame(secondResult, requireNotNull(viewModel.noteList.value).result)
+        assertEquals(listOf("newer"), requireNotNull(viewModel.noteList.value).items.map { it.simperiumKey })
     }
 
     @Test
-    fun aStaleResultThatSurvivesCancellationIsClosedAndNeverSwapped() {
-        // Simulate a repository that swallows the cancellation and hands back its cursor anyway:
-        // the sequence guard is the only thing standing between that cursor and the adapter.
-        val staleCursor = mock<Bucket.ObjectCursor<Note>>()
+    fun aStaleResultThatSurvivesCancellationIsClosedAndNeverDelivered() {
+        val staleCursor = cursorWithRows(
+            listOf(CursorRow(key = "stale", note = mockNote("stale"), title = "Stale", contentPreview = "")),
+            includeSearchColumns = false,
+        )
         val gate = CompletableDeferred<NoteQueryResult>()
         notesRepository.gates.add(gate)
         notesRepository.resultSwallowingCancellation = NoteQueryResult.Notes(staleCursor, null)
         viewModel.refreshList(NoteFilter.AllNotes, false)
         runCurrent()
 
-        val newerCursor = mock<Bucket.ObjectCursor<Note>>()
-        val newerResult = NoteQueryResult.Notes(newerCursor, null)
-        notesRepository.results.add(newerResult)
+        val newerCursor = cursorWithRows(
+            listOf(CursorRow(key = "fresh", note = mockNote("fresh"), title = "Fresh", contentPreview = "")),
+            includeSearchColumns = false,
+        )
+        notesRepository.results.add(NoteQueryResult.Notes(newerCursor, null))
         viewModel.refreshList(NoteFilter.AllNotes, false)
         advanceUntilIdle()
 
-        assertSame(newerResult, requireNotNull(viewModel.noteList.value).result)
+        assertEquals(listOf("fresh"), requireNotNull(viewModel.noteList.value).items.map { it.simperiumKey })
         verify(staleCursor).close()
-        verify(newerCursor, never()).close()
+        verify(newerCursor).close()
     }
-
-    // The search path rides the same pipeline as the plain refresh path, the deterministic
-    // replacement for the two legacy AsyncTask chains that never cancelled each other and let
-    // whichever onPostExecute ran last win the adapter.
 
     @Test
     fun searchSubmitRoutesAnAllNotesUnpinnedRequestAndKeepsTheSelectedFilter() {
@@ -207,8 +315,6 @@ class NoteListViewModelTest {
         assertEquals(
             listOf(
                 NoteSearchRequest(NoteFilter.InTag("shopping"), null, SortOrder.MODIFIED_ASC, pinnedFirst = true),
-                // queryNotesForSearch spanned every non-trashed note whatever tag was selected,
-                // carried the raw query, and dropped the pinned-first ordering.
                 NoteSearchRequest(NoteFilter.AllNotes, "hello tag:x", SortOrder.MODIFIED_ASC, pinnedFirst = false),
             ),
             notesRepository.requests
@@ -234,13 +340,18 @@ class NoteListViewModelTest {
         viewModel.refreshList(NoteFilter.AllNotes, false)
         runCurrent()
 
-        val searchResult = NoteQueryResult.Notes(mock<Bucket.ObjectCursor<Note>>(), "hello")
-        notesRepository.results.add(searchResult)
+        val searchCursor = cursorWithRows(
+            listOf(CursorRow(key = "found", note = mockNote("found"), title = "Found", contentPreview = "")),
+            includeSearchColumns = false,
+        )
+        notesRepository.results.add(NoteQueryResult.Notes(searchCursor, "hello"))
         viewModel.searchNotes("hello", isSubmit = true)
         advanceUntilIdle()
 
         assertEquals(1, notesRepository.cancelledSearches)
-        assertSame(searchResult, requireNotNull(viewModel.noteList.value).result)
+        assertEquals("hello", requireNotNull(viewModel.noteList.value).searchSnapshot)
+        assertEquals(listOf("found"), requireNotNull(viewModel.noteList.value).items.map { it.simperiumKey })
+        verify(searchCursor).close()
     }
 
     @Test
@@ -250,19 +361,21 @@ class NoteListViewModelTest {
         viewModel.searchNotes("hello", isSubmit = true)
         runCurrent()
 
-        val plainResult = NoteQueryResult.Notes(mock<Bucket.ObjectCursor<Note>>(), "hello")
-        notesRepository.results.add(plainResult)
+        val plainCursor = cursorWithRows(
+            listOf(CursorRow(key = "plain", note = mockNote("plain"), title = "Plain", contentPreview = "")),
+            includeSearchColumns = false,
+        )
+        notesRepository.results.add(NoteQueryResult.Notes(plainCursor, "hello"))
         viewModel.refreshList(NoteFilter.InTag("shopping"), false)
         advanceUntilIdle()
 
         assertEquals(1, notesRepository.cancelledSearches)
-        assertSame(plainResult, requireNotNull(viewModel.noteList.value).result)
-        // The live query text stays applied to plain refreshes until clearSearchQuery, exactly
-        // as queryNotes always read mSearchString.
+        assertEquals(listOf("plain"), requireNotNull(viewModel.noteList.value).items.map { it.simperiumKey })
         assertEquals(
             NoteSearchRequest(NoteFilter.InTag("shopping"), "hello", SortOrder.MODIFIED_DESC, pinnedFirst = true),
             notesRepository.requests.last()
         )
+        verify(plainCursor).close()
     }
 
     @Test
@@ -271,18 +384,14 @@ class NoteListViewModelTest {
 
         viewModel.searchNotes("hello", isSubmit = true)
         advanceUntilIdle()
-        assertEquals(
-            "hello",
-            (requireNotNull(viewModel.noteList.value).result as NoteQueryResult.Notes).searchSnapshot
-        )
+        assertEquals("hello", requireNotNull(viewModel.noteList.value).searchSnapshot)
 
-        // The legacy clearSearch sequence: leave search mode, drop the query, refresh plain.
         viewModel.stopSearching()
         viewModel.clearSearchQuery()
         viewModel.refreshList(NoteFilter.AllNotes, false)
         advanceUntilIdle()
 
-        assertNull((requireNotNull(viewModel.noteList.value).result as NoteQueryResult.Notes).searchSnapshot)
+        assertNull(requireNotNull(viewModel.noteList.value).searchSnapshot)
     }
 
     @Test
@@ -355,7 +464,6 @@ class NoteListViewModelTest {
             suggestionPairs()
         )
 
-        // A late completion of the superseded load must change nothing.
         gate.complete(listOf("aardvark"))
         advanceUntilIdle()
         assertEquals(
@@ -366,8 +474,6 @@ class NoteListViewModelTest {
 
     @Test
     fun aPreferencesChangeReloadsTheRecentSearches() {
-        // The legacy preference-bucket listeners re-read the recents after every save, delete,
-        // or remote change; the repository change stream reproduces that chain.
         preferencesRepository.recents = listOf("alpha")
         viewModel
         runCurrent()
@@ -422,6 +528,72 @@ class NoteListViewModelTest {
         assertEquals(listOf("setTrashed([x], true)", "setTrashed([y, z], false)", "complete"), completions)
     }
 
+    private data class CursorRow(
+        val key: String,
+        val note: Note,
+        val title: String,
+        val contentPreview: String,
+        val matchedTitle: String? = null,
+        val matchedContent: String? = null,
+        val matchOffsets: String? = null,
+    )
+
+    private fun emptyCursor(): Bucket.ObjectCursor<Note> = cursorWithRows(emptyList(), includeSearchColumns = false)
+
+    private fun mockNote(
+        key: String,
+        creationDate: Calendar = Calendar.getInstance(),
+        modificationDate: Calendar = Calendar.getInstance(),
+        isPinned: Boolean = false,
+        publishedUrl: String = "",
+        hasCollaborators: Boolean = false,
+        isDeleted: Boolean = false,
+        isMarkdownEnabled: Boolean = false,
+        isPreviewEnabled: Boolean = false,
+    ): Note {
+        val note = mock<Note>()
+        whenever(note.simperiumKey).thenReturn(key)
+        whenever(note.creationDate).thenReturn(creationDate)
+        whenever(note.modificationDate).thenReturn(modificationDate)
+        whenever(note.isPinned).thenReturn(isPinned)
+        whenever(note.publishedUrl).thenReturn(publishedUrl)
+        whenever(note.hasCollaborators()).thenReturn(hasCollaborators)
+        whenever(note.isDeleted).thenReturn(isDeleted)
+        whenever(note.isMarkdownEnabled).thenReturn(isMarkdownEnabled)
+        whenever(note.isPreviewEnabled).thenReturn(isPreviewEnabled)
+        return note
+    }
+
+    private fun cursorWithRows(
+        rows: List<CursorRow>,
+        includeSearchColumns: Boolean,
+    ): Bucket.ObjectCursor<Note> {
+        val cursor = mock<Bucket.ObjectCursor<Note>>()
+        var index = -1
+        whenever(cursor.count).thenReturn(rows.size)
+        whenever(cursor.getColumnIndex(Note.TITLE_INDEX_NAME)).thenReturn(0)
+        whenever(cursor.getColumnIndex(Note.CONTENT_PREVIEW_INDEX_NAME)).thenReturn(1)
+        whenever(cursor.getColumnIndex(NoteListViewModel.MATCH_OFFSETS_COLUMN))
+            .thenReturn(if (includeSearchColumns) 2 else -1)
+        whenever(cursor.getColumnIndex(Note.MATCHED_TITLE_INDEX_NAME))
+            .thenReturn(if (includeSearchColumns) 3 else -1)
+        whenever(cursor.getColumnIndex(Note.MATCHED_CONTENT_INDEX_NAME))
+            .thenReturn(if (includeSearchColumns) 4 else -1)
+
+        whenever(cursor.moveToNext()).thenAnswer {
+            index++
+            index < rows.size
+        }
+        whenever(cursor.simperiumKey).thenAnswer { rows[index].key }
+        whenever(cursor.getObject()).thenAnswer { rows[index].note }
+        whenever(cursor.getString(0)).thenAnswer { rows[index].title }
+        whenever(cursor.getString(1)).thenAnswer { rows[index].contentPreview }
+        whenever(cursor.getString(2)).thenAnswer { rows[index].matchOffsets }
+        whenever(cursor.getString(3)).thenAnswer { rows[index].matchedTitle }
+        whenever(cursor.getString(4)).thenAnswer { rows[index].matchedContent }
+        return cursor
+    }
+
     private class FakeNotesRepository : NotesRepository {
         val requests = mutableListOf<NoteSearchRequest>()
         val results = ArrayDeque<NoteQueryResult>()
@@ -436,7 +608,9 @@ class NoteListViewModelTest {
             val gate = gates.removeFirstOrNull()
             if (gate == null) {
                 if (echoSearchSnapshot) {
-                    return NoteQueryResult.Notes(mock(), request.rawSearch)
+                    val cursor = mock<Bucket.ObjectCursor<Note>>()
+                    whenever(cursor.getColumnIndex(any())).thenReturn(-1)
+                    return NoteQueryResult.Notes(cursor, request.rawSearch)
                 }
                 return results.removeFirst()
             }

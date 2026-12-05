@@ -4825,14 +4825,7 @@ HSPLcom/automattic/simplenote/NoteListFragment$$ExternalSyntheticLambda2;-><init
 HSPLcom/automattic/simplenote/NoteListFragment$$ExternalSyntheticLambda2;->onChanged(Ljava/lang/Object;)V
 Lcom/automattic/simplenote/NoteListFragment$1;
 HSPLcom/automattic/simplenote/NoteListFragment$1;-><init>()V
-Lcom/automattic/simplenote/NoteListFragment$2;
-HSPLcom/automattic/simplenote/NoteListFragment$2;-><init>(Lcom/automattic/simplenote/NoteListFragment;)V
-Lcom/automattic/simplenote/NoteListFragment$3;
-HSPLcom/automattic/simplenote/NoteListFragment$3;-><init>(Lcom/automattic/simplenote/NoteListFragment;)V
 Lcom/automattic/simplenote/NoteListFragment$Callbacks;
-Lcom/automattic/simplenote/NoteListFragment$NotesCursorAdapter;
-HSPLcom/automattic/simplenote/NoteListFragment$NotesCursorAdapter;-><init>(Lcom/automattic/simplenote/NoteListFragment;Landroid/content/Context;Lcom/simperium/client/Bucket$ObjectCursor;I)V
-HSPLcom/automattic/simplenote/NoteListFragment$NotesCursorAdapter;->changeCursor(Lcom/simperium/client/Bucket$ObjectCursor;)V
 Lcom/automattic/simplenote/NoteListFragment$SuggestionAdapter;
 HSPLcom/automattic/simplenote/NoteListFragment$SuggestionAdapter;->-$$Nest$mupdateItems(Lcom/automattic/simplenote/NoteListFragment$SuggestionAdapter;Ljava/util/List;)V
 HSPLcom/automattic/simplenote/NoteListFragment$SuggestionAdapter;-><init>(Lcom/automattic/simplenote/NoteListFragment;Ljava/util/List;)V

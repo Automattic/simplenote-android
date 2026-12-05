@@ -44,13 +44,13 @@ class BaselineProfileRulesTest {
     // hand-maintained file AGP merges with the generated profile.
     @Test
     fun noteListRowsAreProfiled() {
-        val adapter = "Lcom/automattic/simplenote/NoteListFragment\$NotesCursorAdapter;->"
+        val adapter = "Lcom/automattic/simplenote/NoteListAdapter;->"
         val hasRowRule = baselineRules.any {
             val method = it.substringAfter(adapter, missingDelimiterValue = "")
-            method.startsWith("getView(") || method.startsWith("**(")
+            method.startsWith("onBindViewHolder(") || method.startsWith("**(")
         }
 
-        assertTrue("No NotesCursorAdapter.getView rule in the generated or hand-maintained profile", hasRowRule)
+        assertTrue("No NoteListAdapter.onBindViewHolder rule in the generated or hand-maintained profile", hasRowRule)
     }
 
     private fun readRules(path: String) = File(path)

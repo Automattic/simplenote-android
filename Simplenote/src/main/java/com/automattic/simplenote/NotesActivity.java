@@ -47,8 +47,6 @@ import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.ListAdapter;
-import android.widget.ListView;
 import android.widget.ProgressBar;
 import android.widget.Toast;
 
@@ -68,6 +66,7 @@ import androidx.fragment.app.FragmentTransaction;
 import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LifecycleOwnerKt;
 import androidx.preference.PreferenceManager;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.automattic.simplenote.analytics.AnalyticsTracker;
 import com.automattic.simplenote.authentication.SimplenoteAuthenticationActivity;
@@ -97,6 +96,7 @@ import com.simperium.client.User;
 import org.wordpress.passcodelock.AppLockManager;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -539,11 +539,7 @@ public class NotesActivity extends ThemedAppCompatActivity implements NoteListFr
         }
 
         // Disable long press on notes when viewing Trash.
-        if (mSelectedTag.id == TRASH_ID) {
-            getNoteListFragment().getListView().setLongClickable(false);
-        } else {
-            getNoteListFragment().getListView().setLongClickable(true);
-        }
+        getNoteListFragment().setLongClickable(mSelectedTag.id != TRASH_ID);
 
         getNoteListFragment().refreshListFromNavSelect();
 
@@ -1159,12 +1155,17 @@ public class NotesActivity extends ThemedAppCompatActivity implements NoteListFr
     }
 
     public void trashNote(Note note) {
-        if (note == null || isFinishing()) {
+        if (note == null) {
             return;
         }
 
-        final String key = note.getSimperiumKey();
-        final boolean markTrashed = !note.isDeleted();
+        trashNote(note.getSimperiumKey(), !note.isDeleted());
+    }
+
+    public void trashNote(String key, boolean markTrashed) {
+        if (key == null || isFinishing()) {
+            return;
+        }
 
         mNotesActivityStreams.trashNote(key, markTrashed, refreshed -> {
             // The legacy code mutated the caller's instance, which the current note aliased;
@@ -1195,7 +1196,7 @@ public class NotesActivity extends ThemedAppCompatActivity implements NoteListFr
             if (getNoteListFragment() != null) {
                 NoteListFragment fragment = getNoteListFragment();
                 if (DisplayUtils.isLargeScreenLandscape(this)) {
-                    fragment.updateSelectionAfterTrashAction();
+                    fragment.updateSelectionAfterTrashAction(Collections.singletonList(key));
                 }
                 fragment.getPrefs();
                 fragment.refreshList();
@@ -1313,16 +1314,8 @@ public class NotesActivity extends ThemedAppCompatActivity implements NoteListFr
     }
 
     public void scrollToSelectedNote(String id) {
-        if (mNoteListFragment != null && mNoteListFragment.getListAdapter() != null) {
-            ListAdapter listAdapter = mNoteListFragment.getListAdapter();
-            ListView listView = mNoteListFragment.getListView();
-
-            for (int i = 0; i < listAdapter.getCount(); i++) {
-                if (((Note) listAdapter.getItem(i + listView.getHeaderViewsCount())).getSimperiumKey().equals(id)) {
-                    listView.smoothScrollToPosition(i);
-                    break;
-                }
-            }
+        if (mNoteListFragment != null) {
+            mNoteListFragment.scrollToNote(id);
         }
     }
 
@@ -1489,7 +1482,9 @@ public class NotesActivity extends ThemedAppCompatActivity implements NoteListFr
                     onNoteSelected(mCurrentNote.getSimperiumKey(), null, mCurrentNote.isMarkdownEnabled(), mCurrentNote.isPreviewEnabled());
                 } else {
                     mNoteEditorFragment.setPlaceholderVisible(true);
-                    mNoteListFragment.getListView().clearChoices();
+                    if (mNoteListFragment != null) {
+                        mNoteListFragment.clearActivatedNote();
+                    }
                 }
 
                 invalidateOptionsMenu();
@@ -1533,7 +1528,7 @@ public class NotesActivity extends ThemedAppCompatActivity implements NoteListFr
             if (mNoteListFragment != null) {
                 mNoteListFragment.setActivateOnItemClick(false);
                 mNoteListFragment.setDividerVisible(false);
-                mNoteListFragment.setActivatedPosition(ListView.INVALID_POSITION);
+                mNoteListFragment.setActivatedPosition(RecyclerView.NO_POSITION);
                 mNoteListFragment.refreshList();
             }
             FragmentManager fm = getSupportFragmentManager();
