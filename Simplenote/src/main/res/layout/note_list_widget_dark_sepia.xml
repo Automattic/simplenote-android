@@ -2,7 +2,6 @@
 
 <RelativeLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widget_layout"
     android:background="@drawable/note_widget_background_dark_sepia"
@@ -51,7 +50,8 @@
         android:layout_width="@dimen/minimum_target"
         android:padding="@dimen/padding_medium"
         android:src="@drawable/ic_new_note_24dp"
-        app:tint="@color/gray_100"
+        android:tint="@color/gray_100"
+        tools:ignore="UseAppTint"
         android:visibility="gone"
         tools:visibility="visible">
     </ImageView>

@@ -2,7 +2,6 @@
 
 <RelativeLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widget_item"
     android:foreground="?android:attr/selectableItemBackground"
@@ -25,7 +24,7 @@
 
         <ImageView
             android:id="@+id/note_pinned"
-            android:contentDescription="@string/published"
+            android:contentDescription="@string/pinned"
             android:clickable="false"
             android:focusable="false"
             android:layout_height="@dimen/icon_status"
@@ -33,7 +32,8 @@
             android:layout_toEndOf="@id/note_published"
             android:layout_width="@dimen/icon_status"
             android:src="@drawable/ic_pinned_16dp"
-            app:tint="@color/text_content_dark"
+            android:tint="@color/text_content_dark"
+            tools:ignore="UseAppTint"
             android:visibility="gone"
             tools:tint="@color/text_content_dark"
             tools:visibility="visible">
@@ -48,7 +48,8 @@
             android:layout_marginStart="@dimen/padding_small"
             android:layout_width="@dimen/icon_status"
             android:src="@drawable/ic_publish_16dp"
-            app:tint="@color/text_content_dark"
+            android:tint="@color/text_content_dark"
+            tools:ignore="UseAppTint"
             android:visibility="gone"
             tools:tint="@color/text_content_dark"
             tools:visibility="visible">
