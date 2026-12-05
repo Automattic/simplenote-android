@@ -94,6 +94,28 @@ class ImporterTest {
     }
 
     @Test
+    fun jsonImportWithActiveNotesNotArrayThrowsParseError() {
+        val exception = assertThrows(Importer.ImportException::class.java) {
+            importer.dispatchFileImport("json", """{"activeNotes":"not an array"}""")
+        }
+
+        assertEquals(Importer.FailureReason.ParseError, exception.reason)
+        verifyNoInteractions(notesRepository)
+        verifyNoInteractions(tagsRepository)
+    }
+
+    @Test
+    fun jsonImportWithTrashedNotesNotArrayThrowsParseError() {
+        val exception = assertThrows(Importer.ImportException::class.java) {
+            importer.dispatchFileImport("json", """{"trashedNotes":123}""")
+        }
+
+        assertEquals(Importer.FailureReason.ParseError, exception.reason)
+        verifyNoInteractions(notesRepository)
+        verifyNoInteractions(tagsRepository)
+    }
+
+    @Test
     fun jsonImportWithOnlyActiveNotesSucceeds() {
         val active = noteWithTags()
         whenever(notesRepository.noteForImport(any<JSONObject>())).thenReturn(active)
