@@ -1,7 +1,5 @@
 package com.automattic.simplenote.utils.crashlogging
 
-import android.content.SharedPreferences
-import android.util.Log
 import com.automattic.android.tracks.crashlogging.CrashLoggingDataProvider
 import com.automattic.android.tracks.crashlogging.CrashLoggingUser
 import com.automattic.android.tracks.crashlogging.EventLevel
@@ -12,17 +10,9 @@ import com.automattic.simplenote.BuildConfig
 import com.automattic.simplenote.Simplenote
 import com.automattic.simplenote.repositories.PreferencesRepository
 import com.automattic.simplenote.utils.locale.LocaleProvider
-import com.simperium.android.AndroidClient
-import com.simperium.android.AsyncAuthClient.USER_ACCESS_TOKEN_PREFERENCE
-import com.simperium.android.AsyncAuthClient.USER_EMAIL_PREFERENCE
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.map
-import java.security.MessageDigest
+import kotlinx.coroutines.flow.flowOf
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Provider
@@ -89,44 +79,9 @@ class SimplenoteCrashLoggingDataProvider @Inject constructor(
         return false
     }
 
-    private fun provideUser(): Flow<CrashLoggingUser?> =
-        callbackFlow {
-            val preferences = AndroidClient.sharedPreferences(app)
-            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-                if (key == null || key == USER_ACCESS_TOKEN_PREFERENCE || key == USER_EMAIL_PREFERENCE) {
-                    trySend(preferences)
-                }
-            }
-            preferences.registerOnSharedPreferenceChangeListener(listener)
-            try {
-                trySend(preferences)
-                awaitClose()
-            } finally {
-                preferences.unregisterOnSharedPreferenceChangeListener(listener)
-            }
-        }.map { it.toCrashLoggingUser() }.distinctUntilChanged().catch { e ->
-            Log.e(TAG, "Exception getting the user", e)
-            emit(null)
-        }
-
-    private fun SharedPreferences.toCrashLoggingUser(): CrashLoggingUser? {
-        val snapshot = all
-        val accessToken = snapshot[USER_ACCESS_TOKEN_PREFERENCE] as? String
-        val email = snapshot[USER_EMAIL_PREFERENCE] as? String
-        if (accessToken.isNullOrBlank() || email.isNullOrBlank()) return null
-
-        // Simperium never persists its user id, so a restored session's only identity is the email;
-        // Sentry gets a stable hash of it rather than the address itself.
-        return CrashLoggingUser(userID = pseudonymousId(email))
-    }
-
-    private fun pseudonymousId(email: String): String =
-        MessageDigest.getInstance("SHA-256")
-            .digest(email.trim().lowercase(Locale.ROOT).toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+    private fun provideUser(): Flow<CrashLoggingUser?> = flowOf(null)
 
     companion object {
         private const val DEBUG_RELEASE_NAME = "debug"
-        private val TAG: String = SimplenoteCrashLoggingDataProvider::class.java.getSimpleName()
     }
 }
