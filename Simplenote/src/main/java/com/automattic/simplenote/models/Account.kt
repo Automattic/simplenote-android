@@ -1,58 +1,52 @@
-package com.automattic.simplenote.models;
+package com.automattic.simplenote.models
 
-import com.simperium.client.BucketObject;
-import com.simperium.client.BucketSchema;
+import com.simperium.client.BucketObject
+import com.simperium.client.BucketSchema
+import org.json.JSONException
+import org.json.JSONObject
 
-import org.json.JSONException;
-import org.json.JSONObject;
+class Account private constructor(key: String, properties: JSONObject) : BucketObject(key, properties) {
 
-public class Account extends BucketObject {
-    public static final String KEY_EMAIL_VERIFICATION = "email-verification";
-
-    private static final String BUCKET_NAME = "account";
-    private static final String FIELD_EMAIL_VERIFICATION_SENT_TO = "sent_to";
-    private static final String FIELD_EMAIL_VERIFICATION_TOKEN = "token";
-    private static final String FIELD_EMAIL_VERIFICATION_USERNAME = "username";
-
-    private Account(String key, JSONObject properties) {
-        super(key, properties);
+    fun hasSentEmail(email: String): Boolean {
+        return email.equals(getProperty(FIELD_EMAIL_VERIFICATION_SENT_TO) as String, ignoreCase = true)
     }
 
-    public boolean hasSentEmail(String email) {
-        return email.equalsIgnoreCase((String) getProperty(FIELD_EMAIL_VERIFICATION_SENT_TO));
-    }
+    fun hasVerifiedEmail(email: String): Boolean {
+        val token = getProperty(FIELD_EMAIL_VERIFICATION_TOKEN) ?: return false
 
-    public boolean hasVerifiedEmail(String email) {
-        Object token = getProperty(FIELD_EMAIL_VERIFICATION_TOKEN);
-
-        if (token == null) {
-            return false;
-        }
-
-        try {
-            JSONObject json = new JSONObject((String) token);
-            Object username = json.opt(FIELD_EMAIL_VERIFICATION_USERNAME);
-            return email.equalsIgnoreCase((String) username);
-        } catch (JSONException exception) {
-            return false;
+        return try {
+            val json = JSONObject(token as String)
+            val username = json.opt(FIELD_EMAIL_VERIFICATION_USERNAME)
+            email.equals(username as String, ignoreCase = true)
+        } catch (exception: JSONException) {
+            false
         }
     }
 
-    public static class Schema extends BucketSchema<Account> {
-        public Schema() {
-            autoIndex();
+    class Schema : BucketSchema<Account>() {
+        init {
+            autoIndex()
         }
 
-        public Account build(String key, JSONObject properties) {
-            return new Account(key, properties);
+        override fun build(key: String, properties: JSONObject): Account {
+            return Account(key, properties)
         }
 
-        public String getRemoteName() {
-            return BUCKET_NAME;
+        override fun getRemoteName(): String {
+            return BUCKET_NAME
         }
 
-        public void update(Account account, JSONObject properties) {
-            account.setProperties(properties);
+        override fun update(account: Account, properties: JSONObject) {
+            account.properties = properties
         }
+    }
+
+    companion object {
+        const val KEY_EMAIL_VERIFICATION = "email-verification"
+
+        private const val BUCKET_NAME = "account"
+        private const val FIELD_EMAIL_VERIFICATION_SENT_TO = "sent_to"
+        private const val FIELD_EMAIL_VERIFICATION_TOKEN = "token"
+        private const val FIELD_EMAIL_VERIFICATION_USERNAME = "username"
     }
 }
