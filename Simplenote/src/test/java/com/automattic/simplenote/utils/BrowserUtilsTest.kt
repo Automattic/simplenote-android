@@ -1,46 +1,45 @@
 package com.automattic.simplenote.utils
 
 import android.app.Application
-import android.webkit.WebView
+import android.content.pm.PackageInfo
 import androidx.test.core.app.ApplicationProvider
-import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.Implementation
-import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowWebView
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class, sdk = [35], shadows = [BrowserUtilsTest.DestroyTrackingShadowWebView::class])
+@Config(application = Application::class, sdk = [35])
 class BrowserUtilsTest {
 
     @Before
     fun setUp() {
-        DestroyTrackingShadowWebView.destroyCalls = 0
+        BrowserUtils.resetIsWebViewInstalledForTesting()
     }
 
     @Test
-    fun webViewAvailabilityProbeIsDestroyed() {
+    fun isWebViewInstalledWhenInstalled() {
+        ShadowWebView.setCurrentWebViewPackage(PackageInfo().apply { packageName = "com.google.android.webview" })
         assertTrue(BrowserUtils.isWebViewInstalled(ApplicationProvider.getApplicationContext()))
-        assertEquals(1, DestroyTrackingShadowWebView.destroyCalls)
     }
 
-    @Implements(WebView::class)
-    class DestroyTrackingShadowWebView : ShadowWebView() {
+    @Test
+    fun isWebViewInstalledWhenNotInstalled() {
+        ShadowWebView.setCurrentWebViewPackage(null)
+        assertFalse(BrowserUtils.isWebViewInstalled(ApplicationProvider.getApplicationContext()))
+    }
 
-        @Implementation
-        override fun destroy() {
-            destroyCalls++
-            super.destroy()
-        }
+    @Test
+    fun isWebViewInstalledCachesResult() {
+        ShadowWebView.setCurrentWebViewPackage(PackageInfo().apply { packageName = "com.google.android.webview" })
+        assertTrue(BrowserUtils.isWebViewInstalled(ApplicationProvider.getApplicationContext()))
 
-        companion object {
-            @JvmStatic
-            var destroyCalls: Int = 0
-        }
+        // Subsequent call with modified shadow package should still return cached result
+        ShadowWebView.setCurrentWebViewPackage(null)
+        assertTrue(BrowserUtils.isWebViewInstalled(ApplicationProvider.getApplicationContext()))
     }
 }
