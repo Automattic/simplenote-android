@@ -8,16 +8,17 @@ import org.json.JSONObject
 class Account private constructor(key: String, properties: JSONObject) : BucketObject(key, properties) {
 
     fun hasSentEmail(email: String): Boolean {
-        return email.equals(getProperty(FIELD_EMAIL_VERIFICATION_SENT_TO) as String, ignoreCase = true)
+        val sentTo = getProperty(FIELD_EMAIL_VERIFICATION_SENT_TO) as? String
+        return sentTo != null && email.equals(sentTo, ignoreCase = true)
     }
 
     fun hasVerifiedEmail(email: String): Boolean {
-        val token = getProperty(FIELD_EMAIL_VERIFICATION_TOKEN) ?: return false
+        val token = getProperty(FIELD_EMAIL_VERIFICATION_TOKEN) as? String ?: return false
 
         return try {
-            val json = JSONObject(token as String)
-            val username = json.opt(FIELD_EMAIL_VERIFICATION_USERNAME)
-            email.equals(username as String, ignoreCase = true)
+            val json = JSONObject(token)
+            val username = json.opt(FIELD_EMAIL_VERIFICATION_USERNAME) as? String ?: return false
+            email.equals(username, ignoreCase = true)
         } catch (exception: JSONException) {
             false
         }

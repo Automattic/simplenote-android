@@ -25,6 +25,14 @@ class AccountTest {
     }
 
     @Test
+    fun `hasSentEmail returns false when sent_to is non-string type`() {
+        val properties = JSONObject().put("sent_to", true)
+        val account = Account.Schema().build(Account.KEY_EMAIL_VERIFICATION, properties)
+
+        assertFalse(account.hasSentEmail("user@example.com"))
+    }
+
+    @Test
     fun `hasVerifiedEmail returns true when token contains matching username ignoring case`() {
         val tokenJson = JSONObject().put("username", "USER@example.com").toString()
         val properties = JSONObject().put("token", tokenJson)
@@ -49,8 +57,25 @@ class AccountTest {
     }
 
     @Test
+    fun `hasVerifiedEmail returns false when token is non-string type`() {
+        val properties = JSONObject().put("token", 7)
+        val account = Account.Schema().build(Account.KEY_EMAIL_VERIFICATION, properties)
+
+        assertFalse(account.hasVerifiedEmail("user@example.com"))
+    }
+
+    @Test
     fun `hasVerifiedEmail returns false when username in token does not match`() {
         val tokenJson = JSONObject().put("username", "other@example.com").toString()
+        val properties = JSONObject().put("token", tokenJson)
+        val account = Account.Schema().build(Account.KEY_EMAIL_VERIFICATION, properties)
+
+        assertFalse(account.hasVerifiedEmail("user@example.com"))
+    }
+
+    @Test
+    fun `hasVerifiedEmail returns false when username in token is non-string type`() {
+        val tokenJson = JSONObject().put("username", 7).toString()
         val properties = JSONObject().put("token", tokenJson)
         val account = Account.Schema().build(Account.KEY_EMAIL_VERIFICATION, properties)
 
