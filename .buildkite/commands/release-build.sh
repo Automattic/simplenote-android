@@ -1,4 +1,5 @@
-#!/bin/bash -eu
+#!/bin/bash
+set -euo pipefail
 
 echo "--- :rubygems: Setting up Gems"
 install_gems
@@ -21,3 +22,6 @@ ORIGINAL_APK_PATH=$(find "$OUTPUT_DIR" -name "*.apk" -maxdepth 1 | head -1)
 set -x
 mv "$ORIGINAL_APK_PATH" $OUTPUT_DIR/simplenote.apk
 set +x
+
+# Buildkite would also collect automatic artifacts on a failed build.
+buildkite-agent artifact upload --literal "$OUTPUT_DIR/simplenote.apk"
