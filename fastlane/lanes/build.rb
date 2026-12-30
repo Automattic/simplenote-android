@@ -1,6 +1,13 @@
 # frozen_string_literal: true
 
 platform :android do
+  def scan_release_apk(path)
+    toolkit = ENV.fetch('A8C_CI_TOOLKIT_PLUGIN_DIR', nil)
+    scanner = toolkit ? File.join(toolkit, 'bin', 'scan_shipped_secrets') : 'scan_shipped_secrets'
+    baseline = File.join(PROJECT_ROOT_FOLDER, '.buildkite', 'shipped-secrets-baseline.yml')
+    sh(scanner, '--baseline', baseline, File.expand_path(path, PROJECT_ROOT_FOLDER))
+  end
+
   lane :build_for_distribution do
     version = VERSION_FILE.read_version_name
     build_code = build_code_current
@@ -19,6 +26,7 @@ platform :android do
 
     UI.message("Building #{version} (#{build_code}) to #{user_friendly_output_path}...")
     gradle(task: 'assemble', build_type: build_type)
+    scan_release_apk(GRADLE_APK_OUTPUT_PATH)
     FileUtils.copy(GRADLE_APK_OUTPUT_PATH, user_friendly_output_path)
 
     if File.exist? user_friendly_output_path
@@ -40,6 +48,7 @@ platform :android do
       beta = false
     end
 
+    scan_release_apk(apk_path)
     upload_to_play_store(
       package_name: APP_PACKAGE_NAME,
       apk: apk_path,

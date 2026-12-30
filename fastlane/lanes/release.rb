@@ -267,6 +267,7 @@ platform :android do
   end
 
   lane :create_release_on_github do |version: VERSION_FILE.read_version_name, beta: true, apk_path: GRADLE_APK_OUTPUT_PATH.to_s|
+    scan_release_apk(apk_path)
     create_github_release(
       repository: GITHUB_REPO,
       version: version,
